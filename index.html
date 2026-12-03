@@ -426,7 +426,7 @@ const AZ = {
   async guida() {
     if (S.sel.ricetta && S.sel.ricetta.passi) return AZ.cucina();
     S.lavoro = true; disegna();
-    try { const j = await api('guida', { id: S.sel.id, presenti: presenti(), note: S.note }); S.sel.ricetta = j.ricetta; salvaStasera(); S.lavoro = false; AZ.cucina(); }
+    try { const j = await api('guida', { id: S.sel.id, nome: S.sel.nome, presenti: presenti(), note: S.note }); S.sel.ricetta = j.ricetta; salvaStasera(); S.lavoro = false; AZ.cucina(); }
     catch (e) { S.lavoro = false; disegna(); toast(messaggioErrore(e)); }
   },
   chiudiRicetta() { S.timer = null; vai('scheda'); },
