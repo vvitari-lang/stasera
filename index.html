@@ -91,6 +91,7 @@ const ICONE = {
   timer: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>',
   su: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H4V10z"/><path d="M7 10l4-7c1.5 0 2.5 1.2 2.2 2.7L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 7.5A2.5 2.5 0 0 1 17.3 21H7"/></svg>',
   giu: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V3h3v11z"/><path d="M17 14l-4 7c-1.5 0-2.5-1.2-2.2-2.7L11.5 15H5a2 2 0 0 1-2-2.3l1.2-7.5A2.5 2.5 0 0 1 6.7 3H17"/></svg>',
+  aiuto: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><path d="M12 17h.01"/></svg>',
   foto: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'
 };
 
@@ -236,7 +237,7 @@ function vistaScheda() {
     h += `<button class="btn2" style="flex:0 0 auto;width:100%" data-az="guida">${S.lavoro ? '<span class="spinner"></span>Preparo la ricetta…' : 'Guidami passo passo'}</button>`;
   }
   h += `<div class="riga" style="gap:10px">` +
-    (r ? `<button class="btn2" data-az="apriModifica">${ICONE.mic}Modifica</button>` : '') +
+    (r ? `<button class="btn2" data-az="apriModifica">${ICONE.mic}Modifica</button><button class="btn2" data-az="apriAiuto">${ICONE.aiuto}Dubbio</button>` : '') +
     `<button class="btn2" style="color:var(--muted)" data-az="apriScarta">${ICONE.x}Non mi va</button></div></div>`;
   return h;
 }
@@ -246,7 +247,8 @@ function vistaRicetta() {
   if (!passi.length) return vistaScheda();
   const i = Math.min(S.passo, passi.length - 1); const ps = passi[i];
   let h = `<div style="display:flex;justify-content:space-between;align-items:center"><button class="icona-btn" style="width:44px;height:44px;flex:0 0 44px;border-radius:22px;border:none" aria-label="Chiudi la ricetta" data-az="chiudiRicetta">${ICONE.x}</button>` +
-    `<span style="font-size:15px;font-weight:700;color:var(--muted)">${esc(p.nome)}</span><span style="width:44px"></span></div>`;
+    `<span style="font-size:15px;font-weight:700;color:var(--muted);flex:1;text-align:center;padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.nome)}</span>` +
+    `<button class="btn2" style="flex:0 0 auto;height:44px;padding:0 14px;font-size:15px;color:var(--pri)" data-az="apriAiuto">${ICONE.aiuto}Ho un dubbio</button></div>`;
   h += `<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:700;color:var(--pri)">Passo ${i + 1} di ${passi.length}</span><div class="barra">` +
     passi.map((_, j) => `<span class="${j <= i ? 'on' : ''}"></span>`).join('') + `</div></div>`;
   h += `<p class="passo-testo">${esc(ps.testo)}</p>`;
@@ -310,6 +312,19 @@ function foglioHtml() {
     return `<div class="foglio" data-az="chiudiFoglio"><div class="foglio-dentro" data-stop="1"><h2 style="font-size:20px">Perché no?</h2><div class="chips">` +
       m.map(x => `<button class="chip" data-az="scarta" data-v="${esc(x)}">${esc(x)}</button>`).join('') +
       `</div>${S.lavoro ? '<div class="carica"><span class="spinner"></span>Cerco un\'alternativa…</div>' : ''}<button class="btn2" style="flex:0 0 auto" data-az="chiudiFoglio">Annulla</button></div></div>`;
+  }
+  if (S.foglio === 'aiuto') {
+    const c = ['Non ho un ingrediente', 'Posso farlo senza forno?', 'Come capisco se è pronto?', 'Spiegami meglio questo passo'];
+    const a = S.aiuto || {};
+    let h = `<div class="foglio" data-az="chiudiFoglio"><div class="foglio-dentro" data-stop="1" style="max-height:88vh;overflow:auto"><h2 style="font-size:20px">Qual è il dubbio?</h2>` +
+      `<textarea id="domanda" rows="3" placeholder="Es. posso farlo in pentola invece che al forno?">${esc(a.domanda || '')}</textarea><div class="chips">` +
+      c.map(x => `<button class="chip" data-az="chipAiuto" data-v="${esc(x)}">${esc(x)}</button>`).join('') + `</div>` +
+      `<button class="btn" data-az="chiedi" ${S.lavoro ? 'disabled' : ''}>${S.lavoro && !a.risposta ? '<span class="spinner" style="border-top-color:#fff"></span>Ci penso…' : 'Chiedi'}</button>`;
+    if (a.risposta) {
+      h += `<div class="box" style="border:2px solid var(--pri-chiaro)"><p style="font-size:17px;line-height:1.5">${esc(a.risposta)}</p></div>`;
+      if (a.serveModifica) h += `<button class="btn2" style="flex:0 0 auto" data-az="applicaAiuto" ${S.lavoro ? 'disabled' : ''}>${S.lavoro ? '<span class="spinner"></span>Riscrivo la ricetta…' : 'Riscrivi la ricetta così'}</button>`;
+    }
+    return h + `<button class="btn2" style="flex:0 0 auto" data-az="chiudiFoglio">Chiudi</button></div></div>`;
   }
   if (S.foglio === 'modifica') {
     const c = ['Più veloce', 'Più semplice', 'Senza forno', 'Più verdura', 'Per meno persone'];
@@ -462,6 +477,28 @@ const AZ = {
   },
   apriScarta() { S.foglio = 'scarta'; disegna(); },
   apriModifica() { S.foglio = 'modifica'; disegna(); },
+  apriAiuto() { S.aiuto = {}; S.foglio = 'aiuto'; disegna(); },
+  chipAiuto(v) { const t = document.getElementById('domanda'); t.value = v; },
+  async chiedi() {
+    const domanda = document.getElementById('domanda').value.trim();
+    if (!domanda) return toast('Scrivi o tocca il tuo dubbio');
+    S.aiuto = { domanda }; S.lavoro = true; disegna();
+    try {
+      const j = await api('aiuto', { ricetta: S.sel.ricetta, passo: S.vista === 'ricetta' ? S.passo : -1, domanda, presenti: presenti() });
+      S.aiuto = { domanda, risposta: j.risposta, serveModifica: j.serveModifica };
+    } catch (e) { toast(messaggioErrore(e)); }
+    S.lavoro = false; disegna();
+  },
+  async applicaAiuto() {
+    const a = S.aiuto; S.lavoro = true; disegna();
+    try {
+      const j = await api('modifica', { ricetta: S.sel.ricetta, richiesta: a.domanda + ' — indicazione: ' + a.risposta, tipo: S.sel.tipo, id: S.sel.id, presenti: presenti(), note: S.note });
+      S.sel.ricetta = j.ricetta;
+      if (S.sel.tipo === 'ai') { S.sel.nome = j.ricetta.nome; S.sel.promemoria = j.ricetta.descrizione; S.sel.tempo = j.ricetta.tempo_min; }
+      S.passo = Math.min(S.passo, j.ricetta.passi.length - 1);
+      salvaStasera(); S.lavoro = false; S.foglio = null; toast('Ricetta aggiornata'); disegna();
+    } catch (e) { S.lavoro = false; disegna(); toast(messaggioErrore(e)); }
+  },
   chiudiFoglio() { if (!S.lavoro) { S.foglio = null; disegna(); } },
   chipModifica(v) { const t = document.getElementById('richiesta'); t.value = (t.value ? t.value + ', ' : '') + v.toLowerCase(); },
   async scarta(v) {
