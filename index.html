@@ -110,18 +110,18 @@ const S = {
   vista: 'home', persone: mem.get('persone', []), presenti: mem.get('presenti', null),
   proposte: [], idea: null, statoProposte: 'vuoto', statoIdea: 'vuoto', errore: '',
   contorni: [], note: '', sel: null, passo: 0, voto: null, motivi: [], avanzi: null,
-  foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null
+  foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null, tempoMax: null
 };
 const salvato = mem.get('stasera', null);
 if (salvato && salvato.data === oggi()) {
   S.proposte = salvato.proposte || []; S.idea = salvato.idea || null; S.contorni = salvato.contorni || [];
-  S.note = salvato.note || ''; S.statoProposte = S.proposte.length ? 'ok' : 'vuoto'; S.statoIdea = S.idea ? 'ok' : 'vuoto';
+  S.note = salvato.note || ''; S.tempoMax = salvato.tempoMax || null; S.statoProposte = S.proposte.length ? 'ok' : 'vuoto'; S.statoIdea = S.idea ? 'ok' : 'vuoto';
 }
-function salvaStasera() { mem.set('stasera', { data: oggi(), proposte: S.proposte, idea: S.idea, contorni: S.contorni, note: S.note, presenti: S.presenti }); }
+function salvaStasera() { mem.set('stasera', { data: oggi(), proposte: S.proposte, idea: S.idea, contorni: S.contorni, note: S.note, tempoMax: S.tempoMax, presenti: S.presenti }); }
 
 // ---------- rete
 async function api(action, dati) {
-  const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({}, dati, { action, k: TOKEN })) });
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ tempoMax: S.tempoMax }, dati, { action, k: TOKEN })) });
   const j = await r.json();
   if (!j.ok) throw new Error(j.errore === 'accesso' ? 'accesso' : (j.errore || 'Errore'));
   return j;
@@ -166,7 +166,7 @@ async function caricaIdea(nuova, escludi) {
   try {
     const j = await api('idea', { presenti: S.presenti, note: S.note, escludi: (escludi || []).concat(S.proposte.map(p => p.nome)), nuova: !!nuova });
     S.idea = j.idea; S.statoIdea = 'ok';
-  } catch (e) { S.statoIdea = 'errore'; }
+  } catch (e) { S.statoIdea = 'errore'; S.erroreIdea = String(e.message || e); }
   salvaStasera(); disegna();
 }
 
@@ -183,7 +183,7 @@ function vistaHome() {
       S.persone.map(n => { const on = presenti().includes(n); return `<button class="persona ${on ? 'on' : ''}" aria-pressed="${on}" data-az="persona" data-v="${esc(n)}">${on ? ICONE.check : ''}${esc(n)}</button>`; }).join('') +
       `</div></div>`;
   }
-  if (S.note) h += `<div class="nota-attiva"><span>Nota: ${esc(S.note)}</span><button aria-label="Togli la nota" data-az="togliNota">${ICONE.x}</button></div>`;
+  if (S.note || S.tempoMax) h += `<div class="nota-attiva"><span>${[S.tempoMax ? 'Massimo ' + S.tempoMax + ' minuti' : '', S.note ? 'Nota: ' + esc(S.note) : ''].filter(Boolean).join(' · ')}</span><button aria-label="Togli la nota" data-az="togliNota">${ICONE.x}</button></div>`;
 
   h += `<div style="display:flex;flex-direction:column;gap:12px">`;
   if (S.statoProposte === 'carico') h += `<div class="scheletro"></div><div class="scheletro"></div>`;
@@ -193,7 +193,7 @@ function vistaHome() {
     S.proposte.forEach((p, i) => { h += cardHtml(p, 'p' + i); });
   }
   if (S.statoIdea === 'carico') h += `<div class="card nuova"><div class="carica"><span class="spinner"></span>Sto pensando a un'idea nuova…</div></div>`;
-  else if (S.statoIdea === 'errore') h += `<div class="card nuova"><p class="sotto">Non sono riuscito a trovare un'idea nuova.</p><button class="btn2" data-az="riprovaIdea" style="margin-top:8px;flex:0 0 auto">Riprova</button></div>`;
+  else if (S.statoIdea === 'errore') h += `<div class="card nuova"><p class="sotto">Non sono riuscito a trovare un'idea nuova.</p>${S.erroreIdea ? `<p class="visto" style="font-size:12px">${esc(S.erroreIdea)}</p>` : ''}<button class="btn2" data-az="riprovaIdea" style="margin-top:8px;flex:0 0 auto">Riprova</button></div>`;
   else if (S.idea) h += cardHtml(S.idea, 'idea');
   h += `</div>`;
 
@@ -280,10 +280,15 @@ function vistaFatto() {
 }
 
 function vistaNote() {
-  const scorciatoie = ['Più veloce', 'Più leggero', 'Senza carne', 'Senza forno', 'Da portare domani'];
+  const scorciatoie = ['Più leggero', 'Senza carne', 'Senza forno', 'Da portare domani'];
   let h = `<button class="indietro" data-az="home">${ICONE.indietro}Stasera</button><h1 style="font-size:28px">Qualcosa da dirmi per stasera?</h1>`;
   h += `<div style="display:flex;flex-direction:column;gap:8px"><label for="nota" class="etichetta" style="font-size:14px">Scrivi o detta con il microfono della tastiera</label>` +
     `<textarea id="nota" rows="4" placeholder="Es. ho due zucchine da finire">${esc(S.bozzaNota != null ? S.bozzaNota : S.note)}</textarea></div>`;
+  const tempi = [20, 30, 45];
+  const tSel = S.bozzaTempo !== undefined ? S.bozzaTempo : S.tempoMax;
+  h += `<div style="display:flex;flex-direction:column;gap:10px"><p class="etichetta" style="font-size:14px">Quanto tempo hai stasera?</p><div class="chips">` +
+    tempi.map(t => `<button class="chip ${tSel === t ? 'on' : ''}" aria-pressed="${tSel === t}" data-az="sceltaTempo" data-v="${t}">${t} minuti</button>`).join('') +
+    `<button class="chip ${!tSel ? 'on' : ''}" aria-pressed="${!tSel}" data-az="sceltaTempo" data-v="0">Il solito</button></div></div>`;
   h += `<div style="display:flex;flex-direction:column;gap:10px"><p class="etichetta" style="font-size:14px">Oppure tocca</p><div class="chips">` +
     scorciatoie.map(c => `<button class="chip ${S.noteChips.includes(c) ? 'on' : ''}" aria-pressed="${S.noteChips.includes(c)}" data-az="chipNota" data-v="${esc(c)}">${esc(c)}</button>`).join('') + `</div></div>`;
   h += `<button class="btn2" style="flex:0 0 auto;height:64px;border-style:dashed;border-color:#94A0A8;background:transparent;font-size:17px" data-az="foto">${S.lavoro ? '<span class="spinner"></span>Guardo la foto…' : ICONE.foto + 'Fotografa frigo o dispensa'}</button>`;
@@ -407,9 +412,10 @@ const AZ = {
   altre() { caricaProposte(true); },
   riprova() { caricaProposte(false); },
   riprovaIdea() { caricaIdea(true, []); },
-  vaiNote() { S.bozzaNota = null; S.noteChips = []; vai('note'); },
+  vaiNote() { S.bozzaNota = null; S.bozzaTempo = undefined; S.noteChips = []; vai('note'); },
+  sceltaTempo(v) { S.bozzaNota = document.getElementById('nota').value; S.bozzaTempo = Number(v) || null; disegna(); },
   vaiFatto() { S.voto = null; S.motivi = []; S.avanzi = null; vai('fatto'); },
-  togliNota() { S.note = ''; caricaProposte(false); },
+  togliNota() { S.note = ''; S.tempoMax = null; caricaProposte(false); },
   cambiaContorno() {
     const lista = S.contorni.filter(c => c !== S.sel.contorno);
     if (!lista.length) return toast('Aggiungi altri contorni nel foglio');
@@ -451,6 +457,7 @@ const AZ = {
     const parti = [testo].concat(S.noteChips.map(c => c.toLowerCase()));
     if (S.fotoAlimenti.length) parti.push('ho in casa: ' + S.fotoAlimenti.join(', '));
     S.note = parti.filter(Boolean).join('; '); S.fotoAlimenti = []; S.noteChips = []; S.bozzaNota = null;
+    if (S.bozzaTempo !== undefined) S.tempoMax = S.bozzaTempo; S.bozzaTempo = undefined;
     vai('home'); caricaProposte(false);
   },
   apriScarta() { S.foglio = 'scarta'; disegna(); },
