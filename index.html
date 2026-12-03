@@ -92,6 +92,9 @@ const ICONE = {
   su: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H4V10z"/><path d="M7 10l4-7c1.5 0 2.5 1.2 2.2 2.7L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 7.5A2.5 2.5 0 0 1 17.3 21H7"/></svg>',
   giu: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V3h3v11z"/><path d="M17 14l-4 7c-1.5 0-2.5-1.2-2.2-2.7L11.5 15H5a2 2 0 0 1-2-2.3l1.2-7.5A2.5 2.5 0 0 1 6.7 3H17"/></svg>',
   aiuto: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><path d="M12 17h.01"/></svg>',
+  cuore: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  calendario: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+  carrello: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.5 11h11L21 7H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>',
   foto: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'
 };
 
@@ -111,14 +114,14 @@ const S = {
   vista: 'home', persone: mem.get('persone', []), presenti: mem.get('presenti', null),
   proposte: [], idea: null, statoProposte: 'vuoto', statoIdea: 'vuoto', errore: '',
   contorni: [], note: '', sel: null, passo: 0, voto: null, motivi: [], avanzi: null,
-  foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null, tempoMax: null
+  foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null, tempoMax: null, prossimi: []
 };
 const salvato = mem.get('stasera', null);
 if (salvato && salvato.data === oggi()) {
   S.proposte = salvato.proposte || []; S.idea = salvato.idea || null; S.contorni = salvato.contorni || [];
-  S.note = salvato.note || ''; S.tempoMax = salvato.tempoMax || null; S.statoProposte = S.proposte.length ? 'ok' : 'vuoto'; S.statoIdea = S.idea ? 'ok' : 'vuoto';
+  S.prossimi = salvato.prossimi || []; S.note = salvato.note || ''; S.tempoMax = salvato.tempoMax || null; S.statoProposte = S.proposte.length ? 'ok' : 'vuoto'; S.statoIdea = S.idea ? 'ok' : 'vuoto';
 }
-function salvaStasera() { mem.set('stasera', { data: oggi(), proposte: S.proposte, idea: S.idea, contorni: S.contorni, note: S.note, tempoMax: S.tempoMax, presenti: S.presenti }); }
+function salvaStasera() { mem.set('stasera', { data: oggi(), proposte: S.proposte, idea: S.idea, contorni: S.contorni, note: S.note, tempoMax: S.tempoMax, presenti: S.presenti, prossimi: S.prossimi }); }
 
 // ---------- rete
 async function api(action, dati) {
@@ -139,11 +142,18 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 function presenti() { return S.presenti && S.presenti.length ? S.presenti : S.persone; }
 function tutte() { return S.proposte.concat(S.idea ? [S.idea] : []); }
 function nomiMostrati() { return tutte().map(p => p.nome); }
-function classeBadge(b) { return b === 'Dal freezer' ? 'freezer' : b === 'Nuova idea' ? 'nuova' : b === 'Provata e piaciuta' ? 'piaciuta' : ''; }
+function classeBadge(b) { return b === 'In programma' ? 'piaciuta' : b === 'Dal freezer' ? 'freezer' : b === 'Nuova idea' ? 'nuova' : b === 'Provata e piaciuta' ? 'piaciuta' : ''; }
 function notaPersone(p) {
   if (p.tipo !== 'ai') return p.nota || '';
   const n = (p.ricetta && p.ricetta.note_persone) || {};
   return Object.keys(n).filter(k => presenti().includes(k) && n[k]).map(k => 'Per ' + k + ': ' + n[k]).join(' · ');
+}
+function isoLocale(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function traGiorni(n) { const d = new Date(); d.setDate(d.getDate() + n); return d; }
+function nomeGiorno(iso) {
+  const [y, m, g] = iso.split('-').map(Number); const d = new Date(y, m - 1, g);
+  if (iso === isoLocale(traGiorni(1))) return 'Domani';
+  const s = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1);
 }
 function dataLunga() { const s = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -157,7 +167,7 @@ async function caricaProposte(nuove) {
     const j = await api('stasera', { presenti: S.presenti, note: S.note, escludi });
     S.persone = j.persone; mem.set('persone', j.persone);
     if (!S.presenti) S.presenti = j.presenti;
-    S.proposte = j.proposte; S.contorni = j.contorni; S.statoProposte = 'ok';
+    S.proposte = j.proposte; S.contorni = j.contorni; S.prossimi = j.prossimi || []; S.statoProposte = 'ok';
   } catch (e) { S.statoProposte = 'errore'; S.errore = messaggioErrore(e); }
   salvaStasera(); disegna();
   caricaIdea(nuove, escludi);
@@ -175,14 +185,18 @@ async function caricaIdea(nuova, escludi) {
 function vistaHome() {
   const pend = mem.get('inCorso', null);
   const ora = new Date().getHours();
-  const mostraBanner = pend && (pend.data !== oggi() || ora >= 20);
+  const mostraBanner = !!pend;
   let h = '';
-  if (mostraBanner) h += `<button class="banner" data-az="vaiFatto"><span>Com'è andata: ${esc(pend.piatto.nome)}?</span>${ICONE.avanti}</button>`;
+  if (mostraBanner) h += `<button class="banner" data-az="vaiFatto"><span>${pend.data === oggi() && ora < 20 ? 'Stasera: ' + esc(pend.piatto.nome) + ' — tocca qui dopo cena per dire com\'è andata' : 'Com\'è andata: ' + esc(pend.piatto.nome) + '?'}</span>${ICONE.avanti}</button>`;
   h += `<header style="display:flex;flex-direction:column;gap:4px"><p class="sotto">${esc(dataLunga())}</p><h1>Cosa mangiamo stasera?</h1></header>`;
   if (S.persone.length) {
     h += `<div style="display:flex;flex-direction:column;gap:8px"><p class="etichetta">A cena ci sono</p><div class="riga">` +
       S.persone.map(n => { const on = presenti().includes(n); return `<button class="persona ${on ? 'on' : ''}" aria-pressed="${on}" data-az="persona" data-v="${esc(n)}">${on ? ICONE.check : ''}${esc(n)}</button>`; }).join('') +
       `</div></div>`;
+  }
+  if (S.prossimi.length) {
+    h += `<div style="display:flex;flex-direction:column;gap:8px">` + S.prossimi.map((x, i) =>
+      `<button class="nota-attiva" style="border:none;width:100%;text-align:left;padding:10px 14px;min-height:48px" data-az="apriSpesa" data-v="${i}"><span>${ICONE.calendario.replace('width="20" height="20"', 'width="16" height="16" style="vertical-align:-3px;margin-right:6px"')}<b>${esc(nomeGiorno(x.data))}</b>: ${esc(x.nome)}</span><span style="display:flex;align-items:center;gap:4px;color:var(--pri);font-weight:700;white-space:nowrap">${ICONE.carrello}Spesa</span></button>`).join('') + `</div>`;
   }
   if (S.note || S.tempoMax) h += `<div class="nota-attiva"><span>${[S.tempoMax ? 'Massimo ' + S.tempoMax + ' minuti' : '', S.note ? 'Nota: ' + esc(S.note) : ''].filter(Boolean).join(' · ')}</span><button aria-label="Togli la nota" data-az="togliNota">${ICONE.x}</button></div>`;
 
@@ -236,9 +250,15 @@ function vistaScheda() {
     h += `<button class="btn" data-az="loFaccio">Lo preparo</button>`;
     h += `<button class="btn2" style="flex:0 0 auto;width:100%" data-az="guida">${S.lavoro ? '<span class="spinner"></span>Preparo la ricetta…' : 'Guidami passo passo'}</button>`;
   }
-  h += `<div class="riga" style="gap:10px">` +
-    (r ? `<button class="btn2" data-az="apriModifica">${ICONE.mic}Modifica</button><button class="btn2" data-az="apriAiuto">${ICONE.aiuto}Dubbio</button>` : '') +
-    `<button class="btn2" style="color:var(--muted)" data-az="apriScarta">${ICONE.x}Non mi va</button></div></div>`;
+  const programma = p.programmatoRiga ? '' : `<button class="btn2" style="color:var(--pri)" data-az="apriProgramma">${ICONE.calendario}Un'altra sera</button>`;
+  if (p.tipo === 'ai') {
+    h += `<div class="riga" style="gap:10px">${programma}<button class="btn2" style="color:var(--pri)" data-az="salvaIdea" ${p.salvata || S.lavoro ? 'disabled' : ''}>${ICONE.cuore}${p.salvata ? 'Salvata' : 'Salvala'}</button></div>`;
+    h += `<div class="riga" style="gap:8px"><button class="btn2" data-az="apriModifica">Modifica</button><button class="btn2" data-az="apriAiuto">Dubbio</button><button class="btn2" style="color:var(--muted)" data-az="apriScarta">Non mi va</button></div></div>`;
+  } else {
+    h += `<div class="riga" style="gap:10px">${programma}<button class="btn2" style="color:var(--muted)" data-az="apriScarta">${ICONE.x}Non mi va</button></div>`;
+    if (r) h += `<div class="riga" style="gap:10px"><button class="btn2" data-az="apriModifica">${ICONE.mic}Modifica</button><button class="btn2" data-az="apriAiuto">${ICONE.aiuto}Ho un dubbio</button></div>`;
+    h += `</div>`;
+  }
   return h;
 }
 
@@ -312,6 +332,25 @@ function foglioHtml() {
     return `<div class="foglio" data-az="chiudiFoglio"><div class="foglio-dentro" data-stop="1"><h2 style="font-size:20px">Perché no?</h2><div class="chips">` +
       m.map(x => `<button class="chip" data-az="scarta" data-v="${esc(x)}">${esc(x)}</button>`).join('') +
       `</div>${S.lavoro ? '<div class="carica"><span class="spinner"></span>Cerco un\'alternativa…</div>' : ''}<button class="btn2" style="flex:0 0 auto" data-az="chiudiFoglio">Annulla</button></div></div>`;
+  }
+  if (S.foglio === 'programma') {
+    const opz = [1, 2, 3, 4, 5, 6].map(n => isoLocale(traGiorni(n)));
+    return `<div class="foglio" data-az="chiudiFoglio"><div class="foglio-dentro" data-stop="1"><h2 style="font-size:20px">Quando lo cucini?</h2><div class="chips">` +
+      opz.map(d => `<button class="chip" data-az="programma" data-v="${d}">${esc(nomeGiorno(d))}</button>`).join('') + `</div>` +
+      `<label class="etichetta" for="dataProg" style="font-size:14px">Oppure scegli una data</label><input id="dataProg" type="date" min="${isoLocale(traGiorni(1))}" style="height:50px;border-radius:14px;border:2px solid var(--bordo);padding:0 14px;font-size:17px;background:#fff">` +
+      `<button class="btn" data-az="programmaData" ${S.lavoro ? 'disabled' : ''}>${S.lavoro ? '<span class="spinner" style="border-top-color:#fff"></span>' : 'Conferma la data'}</button>` +
+      `<button class="btn2" style="flex:0 0 auto" data-az="chiudiFoglio">Annulla</button></div></div>`;
+  }
+  if (S.foglio === 'spesa') {
+    const sp = S.spesa || {}; const r = sp.piatto && sp.piatto.ricetta;
+    const lista = r ? r.ingredienti.filter(i => !/q\.?\s?b/i.test(i.quantita || '')) : [];
+    let h = `<div class="foglio" data-az="chiudiFoglio"><div class="foglio-dentro" data-stop="1" style="max-height:88vh;overflow:auto"><h2 style="font-size:20px">Da comprare per ${esc(sp.piatto ? sp.piatto.nome : '')}</h2>` +
+      (sp.data ? `<p class="sotto">${esc(nomeGiorno(sp.data))}</p>` : '');
+    if (S.lavoro && !r) h += `<div class="carica"><span class="spinner"></span>Preparo la lista…</div>`;
+    else if (lista.length) h += `<section class="box"><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:17px">` + lista.map(i => `<li>${esc(i.nome)} — ${esc(i.quantita)}</li>`).join('') + `</ul></section>` +
+      `<button class="btn" data-az="condividiSpesa">${ICONE.carrello}Manda la lista</button>`;
+    else h += `<p class="sotto">Non riesco a preparare la lista per questo piatto.</p>`;
+    return h + `<button class="btn2" style="flex:0 0 auto" data-az="chiudiFoglio">Chiudi</button></div></div>`;
   }
   if (S.foglio === 'aiuto') {
     const c = ['Non ho un ingrediente', 'Posso farlo senza forno?', 'Come capisco se è pronto?', 'Spiegami meglio questo passo'];
@@ -410,7 +449,7 @@ document.getElementById('foto').addEventListener('change', async e => {
 // ---------- azioni
 function segnaInCorso(p) { mem.set('inCorso', { data: oggi(), piatto: p, presenti: presenti() }); }
 function sostituisci(vecchio, nuovo) {
-  if (vecchio.tipo === 'ai') S.idea = nuovo;
+  if (vecchio === S.idea) S.idea = nuovo;
   else { const i = S.proposte.indexOf(vecchio); if (i >= 0) { if (nuovo) S.proposte[i] = nuovo; else S.proposte.splice(i, 1); } }
   salvaStasera();
 }
@@ -477,6 +516,43 @@ const AZ = {
   },
   apriScarta() { S.foglio = 'scarta'; disegna(); },
   apriModifica() { S.foglio = 'modifica'; disegna(); },
+  async salvaIdea() {
+    S.lavoro = true; disegna();
+    try { await api('salva', { piatto: S.sel }); S.sel.salvata = true; salvaStasera(); toast('Salvata tra i vostri piatti'); }
+    catch (e) { toast(messaggioErrore(e)); }
+    S.lavoro = false; disegna();
+  },
+  apriProgramma() { S.foglio = 'programma'; disegna(); },
+  programmaData() { const v = document.getElementById('dataProg').value; if (!v) return toast('Scegli una data'); AZ.programma(v); },
+  async programma(data) {
+    if (S.lavoro) return;
+    S.lavoro = true; disegna();
+    try {
+      await api('programma', { piatto: S.sel, data });
+      S.prossimi = S.prossimi.concat({ data, nome: S.sel.nome, piatto: S.sel }).sort((a, b) => a.data < b.data ? -1 : 1).slice(0, 3);
+      salvaStasera(); S.lavoro = false;
+      AZ.mostraSpesa(S.sel, data);
+    } catch (e) { S.lavoro = false; disegna(); toast(messaggioErrore(e)); }
+  },
+  apriSpesa(v) { const x = S.prossimi[Number(v)]; if (x) AZ.mostraSpesa(x.piatto, x.data); },
+  async mostraSpesa(piatto, data) {
+    S.spesa = { piatto, data }; S.foglio = 'spesa'; disegna();
+    if (piatto.ricetta && piatto.ricetta.ingredienti) return;
+    if (piatto.tipo === 'ai' || !piatto.id) return;
+    S.lavoro = true; disegna();
+    try { const j = await api('guida', { id: piatto.id, nome: piatto.nome, presenti: presenti() }); piatto.ricetta = j.ricetta; salvaStasera(); }
+    catch (e) { toast(messaggioErrore(e)); }
+    S.lavoro = false; disegna();
+  },
+  async condividiSpesa() {
+    const sp = S.spesa; const r = sp.piatto.ricetta;
+    const testoLista = 'Spesa per ' + sp.piatto.nome + (sp.data ? ' (' + nomeGiorno(sp.data).toLowerCase() + ')' : '') + ':\n' +
+      r.ingredienti.filter(i => !/q\.?\s?b/i.test(i.quantita || '')).map(i => '• ' + i.nome + ' — ' + i.quantita).join('\n');
+    try {
+      if (navigator.share) await navigator.share({ title: 'Lista della spesa', text: testoLista });
+      else { await navigator.clipboard.writeText(testoLista); toast('Lista copiata'); }
+    } catch (e) { /* condivisione annullata */ }
+  },
   apriAiuto() { S.aiuto = {}; S.foglio = 'aiuto'; disegna(); },
   chipAiuto(v) { const t = document.getElementById('domanda'); t.value = v; },
   async chiedi() {
@@ -505,8 +581,8 @@ const AZ = {
     if (S.lavoro) return;
     const vecchio = S.sel; S.lavoro = true; disegna();
     try {
-      const j = await api('scarta', { tipo: vecchio.tipo, id: vecchio.id, nome: vecchio.nome, proteina: vecchio.proteina, motivo: v, presenti: presenti(), note: S.note, escludi: nomiMostrati() });
-      sostituisci(vecchio, vecchio.tipo === 'ai' ? j.idea : j.sostituto);
+      const j = await api('scarta', { tipo: vecchio.tipo, id: vecchio.id, nome: vecchio.nome, proteina: vecchio.proteina, programmatoRiga: vecchio.programmatoRiga, motivo: v, presenti: presenti(), note: S.note, escludi: nomiMostrati() });
+      sostituisci(vecchio, vecchio === S.idea ? j.idea : (j.sostituto || j.idea || null));
       S.lavoro = false; toast('Ecco un\'alternativa'); vai('home');
     } catch (e) { S.lavoro = false; disegna(); toast(messaggioErrore(e)); }
   },
