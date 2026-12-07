@@ -504,7 +504,7 @@ const AZ = {
   sceltaTempo(v) { S.bozzaNota = document.getElementById('nota').value; S.bozzaTempo = Number(v) || null; disegna(); },
   vaiFatto() { S.voto = null; S.motivi = []; S.avanzi = null; vai('fatto'); },
   vaiRegistra() { S.reg = { nome: '', quando: new Date().getHours() < 14 ? 'Ieri' : 'Stasera', voto: null, contorno: '', avanzi: null }; vai('registra'); },
-  regScegli(v) { S.reg.nome = v; disegna(); },
+  regScegli(v) { const rn = document.getElementById('regNome'); if (rn) { rn.value = v; rn.blur(); } S.reg.nome = v; disegna(); },
   regQuando(v) { S.reg.quando = v; disegna(); },
   regVoto(v) { S.reg.voto = v; disegna(); },
   regContorno(v) { S.reg.contorno = S.reg.contorno === v ? '' : v; disegna(); },
