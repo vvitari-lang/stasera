@@ -80,6 +80,9 @@ textarea{width:100%;border-radius:16px;border:2px solid var(--pri);background:#f
 const API = 'https://script.google.com/macros/s/AKfycbwzp2MZghnrm462dpB2rlKi6FYM6SrQkMwzGZ9KA4Rn6cbzQlhwqIrzRe5GxnwH3A2n/exec';
 // ==============================================================================
 
+// Versione della pagina: va cambiata a ogni aggiornamento, così gli iPhone si aggiornano da soli
+const VERSIONE = '2026-12-07c';
+
 const ICONE = {
   matita: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
   check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>',
@@ -665,6 +668,23 @@ document.addEventListener('click', e => {
   if (el.classList.contains('foglio') && e.target.closest('[data-stop]')) return;
   const f = AZ[el.dataset.az]; if (f) { e.preventDefault(); f(el.dataset.v); }
 });
+
+// ---------- aggiornamento automatico
+// a ogni apertura controlla se su GitHub c'è una versione nuova; se sì ricarica (mai durante una ricetta)
+if (/[?&]r=/.test(location.search)) history.replaceState(null, '', location.pathname);
+async function controllaVersione() {
+  try {
+    const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' });
+    const m = (await r.text()).match(/const VERSIONE = '([^']+)'/);
+    if (!m || m[1] === VERSIONE) return;
+    if (mem.get('versioneTentata', null) === m[1]) return; // già tentato: evita ricariche a ripetizione
+    if (S.vista !== 'home' || S.lavoro || S.foglio) return;
+    mem.set('versioneTentata', m[1]);
+    location.replace(location.pathname + '?r=' + Date.now());
+  } catch (e) { /* offline: si riprova alla prossima apertura */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') controllaVersione(); });
+controllaVersione();
 
 // ---------- avvio
 disegna();
