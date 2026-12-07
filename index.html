@@ -81,6 +81,7 @@ const API = 'https://script.google.com/macros/s/AKfycbwzp2MZghnrm462dpB2rlKi6FYM
 // ==============================================================================
 
 const ICONE = {
+  matita: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
   check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>',
   orologio: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   ricarica: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>',
@@ -114,7 +115,8 @@ const S = {
   vista: 'home', persone: mem.get('persone', []), presenti: mem.get('presenti', null),
   proposte: [], idea: null, statoProposte: 'vuoto', statoIdea: 'vuoto', errore: '',
   contorni: [], note: '', sel: null, passo: 0, voto: null, motivi: [], avanzi: null,
-  foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null, tempoMax: null, prossimi: []
+  foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null, tempoMax: null, prossimi: [],
+  piatti: mem.get('piatti', []), reg: null
 };
 const salvato = mem.get('stasera', null);
 if (salvato && salvato.data === oggi()) {
@@ -168,6 +170,7 @@ async function caricaProposte(nuove) {
     S.persone = j.persone; mem.set('persone', j.persone);
     if (!S.presenti) S.presenti = j.presenti;
     S.proposte = j.proposte; S.contorni = j.contorni; S.prossimi = j.prossimi || []; S.statoProposte = 'ok';
+    if (j.piatti) { S.piatti = j.piatti; mem.set('piatti', j.piatti); }
   } catch (e) { S.statoProposte = 'errore'; S.errore = messaggioErrore(e); }
   salvaStasera(); disegna();
   caricaIdea(nuove, escludi);
@@ -213,7 +216,8 @@ function vistaHome() {
   h += `</div>`;
 
   h += `<div class="fondo-azioni"><div class="riga" style="gap:10px"><button class="btn" data-az="altre" ${S.statoProposte === 'carico' ? 'disabled' : ''}>${ICONE.ricarica}Altre idee</button>` +
-    `<button class="icona-btn" aria-label="Note per stasera" data-az="vaiNote">${ICONE.mic}</button></div></div>`;
+    `<button class="icona-btn" aria-label="Note per stasera" data-az="vaiNote">${ICONE.mic}</button></div>` +
+    `<button class="btn2" style="flex:0 0 auto;border:none;background:transparent;color:var(--pri);height:44px" data-az="vaiRegistra">${ICONE.matita}Abbiamo cucinato altro</button></div>`;
   return h;
 }
 function cardHtml(p, rif) {
@@ -297,7 +301,36 @@ function vistaFatto() {
     motivi.map(m => `<button class="chip ${S.motivi.includes(m) ? 'on' : ''}" aria-pressed="${S.motivi.includes(m)}" data-az="motivo" data-v="${esc(m)}">${esc(m)}</button>`).join('') + `</div></div>`;
   h += `<section class="box" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700;line-height:1.3">Ne avanza per il pranzo di domani?</span><div class="riga" style="gap:6px">` +
     ['Sì', 'No'].map(v => `<button style="width:56px;height:44px;border-radius:12px;font-size:15px;font-weight:700;${S.avanzi === v ? 'border:none;background:var(--pri);color:#fff' : 'border:2px solid var(--bordo);background:#fff;color:var(--ink2)'}" aria-pressed="${S.avanzi === v}" data-az="avanzi" data-v="${v}">${v}</button>`).join('') + `</div></section>`;
-  h += `<div class="fondo-azioni"><button class="btn" data-az="salvaFatto" ${!S.voto || S.lavoro ? 'disabled' : ''}>${S.lavoro ? '<span class="spinner" style="border-top-color:#fff"></span>' : 'Fatto'}</button></div>`;
+  h += `<div class="fondo-azioni"><button class="btn2" style="flex:0 0 auto;border:none;background:transparent;color:var(--pri);height:44px" data-az="vaiRegistra">Alla fine abbiamo cucinato altro</button><button class="btn" data-az="salvaFatto" ${!S.voto || S.lavoro ? 'disabled' : ''}>${S.lavoro ? '<span class="spinner" style="border-top-color:#fff"></span>' : 'Fatto'}</button></div>`;
+  return h;
+}
+
+function chiaveNome(s) {
+  const vuote = ['e', 'con', 'al', 'alla', 'allo', 'ai', 'agli', 'alle', 'di', 'del', 'della', 'dei', 'il', 'la', 'lo', 'i', 'gli', 'le', 'in', 'a'];
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !vuote.includes(w));
+}
+function suggerimenti(q) {
+  const parole = chiaveNome(q); if (!parole.length) return [];
+  return S.piatti.filter(n => { const k = chiaveNome(n).join(' '); return parole.every(p => k.includes(p)); }).slice(0, 5);
+}
+function suggHtml(q) {
+  const s = suggerimenti(q).filter(n => n.toLowerCase() !== String(q).trim().toLowerCase());
+  return s.map(n => `<button class="chip" data-az="regScegli" data-v="${esc(n)}">${esc(n)}</button>`).join('');
+}
+function vistaRegistra() {
+  const r = S.reg || {};
+  const btnSiNo = (az, val, sel) => `<button style="min-width:72px;height:44px;padding:0 14px;border-radius:12px;font-size:15px;font-weight:700;${sel === val ? 'border:none;background:var(--pri);color:#fff' : 'border:2px solid var(--bordo);background:#fff;color:var(--ink2)'}" aria-pressed="${sel === val}" data-az="${az}" data-v="${val}">${val}</button>`;
+  let h = `<button class="indietro" data-az="home">${ICONE.indietro}Stasera</button><h1 style="font-size:28px">Cosa avete cucinato?</h1>`;
+  h += `<div style="display:flex;flex-direction:column;gap:8px"><label for="regNome" class="etichetta" style="font-size:14px">Scrivi o detta il nome del piatto</label>` +
+    `<input id="regNome" type="text" autocomplete="off" placeholder="Es. pasta e fagioli" value="${esc(r.nome || '')}" style="height:56px;border-radius:16px;border:2px solid var(--pri);background:#fff;padding:0 16px;font-size:18px">` +
+    `<div class="chips" id="regSugg">${suggHtml(r.nome || '')}</div></div>`;
+  h += `<section class="box" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700">Quando?</span><div class="riga" style="gap:6px">${btnSiNo('regQuando', 'Stasera', r.quando)}${btnSiNo('regQuando', 'Ieri', r.quando)}</div></section>`;
+  h += `<div class="riga" style="gap:12px"><button class="voto ${r.voto === 'Buona' ? 'on' : ''}" style="height:96px" aria-pressed="${r.voto === 'Buona'}" data-az="regVoto" data-v="Buona">${ICONE.su}Buona</button>` +
+    `<button class="voto ${r.voto === 'Non piaciuta' ? 'on' : ''}" style="height:96px" aria-pressed="${r.voto === 'Non piaciuta'}" data-az="regVoto" data-v="Non piaciuta">${ICONE.giu}Non ci è piaciuta</button></div>`;
+  if (S.contorni.length) h += `<div style="display:flex;flex-direction:column;gap:10px"><p style="font-size:15px;font-weight:700">Contorno <span style="font-weight:500;color:var(--muted)">(facoltativo)</span></p><div class="chips">` +
+    S.contorni.map(c => `<button class="chip ${r.contorno === c ? 'on' : ''}" aria-pressed="${r.contorno === c}" data-az="regContorno" data-v="${esc(c)}">${esc(c)}</button>`).join('') + `</div></div>`;
+  h += `<section class="box" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700;line-height:1.3">Ne avanza per il pranzo di domani?</span><div class="riga" style="gap:6px">${btnSiNo('regAvanzi', 'Sì', r.avanzi)}${btnSiNo('regAvanzi', 'No', r.avanzi)}</div></section>`;
+  h += `<div class="fondo-azioni"><button class="btn" data-az="salvaRegistra" ${S.lavoro ? 'disabled' : ''}>${S.lavoro ? '<span class="spinner" style="border-top-color:#fff"></span>Salvo…' : 'Salva'}</button></div>`;
   return h;
 }
 
@@ -379,8 +412,9 @@ function foglioHtml() {
 function disegna() {
   const app = document.getElementById('app');
   const ta = document.getElementById('nota'); if (ta) S.bozzaNota = ta.value;
+  const rn = document.getElementById('regNome'); if (rn && S.reg) S.reg.nome = rn.value;
   if (!TOKEN || API.indexOf('INCOLLA') === 0) app.innerHTML = vistaSenzaAccesso();
-  else app.innerHTML = ({ home: vistaHome, scheda: vistaScheda, ricetta: vistaRicetta, fatto: vistaFatto, note: vistaNote }[S.vista] || vistaHome)();
+  else app.innerHTML = ({ home: vistaHome, scheda: vistaScheda, ricetta: vistaRicetta, fatto: vistaFatto, note: vistaNote, registra: vistaRegistra }[S.vista] || vistaHome)();
   document.querySelectorAll('.foglio').forEach(f => f.remove());
   if (S.foglio) document.body.insertAdjacentHTML('beforeend', foglioHtml());
 }
@@ -469,6 +503,27 @@ const AZ = {
   vaiNote() { S.bozzaNota = null; S.bozzaTempo = undefined; S.noteChips = []; vai('note'); },
   sceltaTempo(v) { S.bozzaNota = document.getElementById('nota').value; S.bozzaTempo = Number(v) || null; disegna(); },
   vaiFatto() { S.voto = null; S.motivi = []; S.avanzi = null; vai('fatto'); },
+  vaiRegistra() { S.reg = { nome: '', quando: new Date().getHours() < 14 ? 'Ieri' : 'Stasera', voto: null, contorno: '', avanzi: null }; vai('registra'); },
+  regScegli(v) { S.reg.nome = v; disegna(); },
+  regQuando(v) { S.reg.quando = v; disegna(); },
+  regVoto(v) { S.reg.voto = v; disegna(); },
+  regContorno(v) { S.reg.contorno = S.reg.contorno === v ? '' : v; disegna(); },
+  regAvanzi(v) { S.reg.avanzi = S.reg.avanzi === v ? null : v; disegna(); },
+  async salvaRegistra() {
+    const r = S.reg; r.nome = document.getElementById('regNome').value.trim();
+    if (!r.nome) return toast('Scrivi il nome del piatto');
+    if (!r.voto) return toast('Dimmi se è piaciuto');
+    S.lavoro = true; disegna();
+    const data = r.quando === 'Ieri' ? isoLocale(traGiorni(-1)) : oggi();
+    try {
+      const j = await api('registra', { nome: r.nome, data, voto: r.voto, contorno: r.contorno, avanzi: r.avanzi === 'Sì', presenti: presenti() });
+      const pend = mem.get('inCorso', null); if (pend && pend.data === data) mem.del('inCorso');
+      if (j.piatti) { S.piatti = j.piatti; mem.set('piatti', j.piatti); }
+      S.lavoro = false; S.reg = null;
+      toast(j.esito === 'aggiunto' ? 'Nuovo piatto aggiunto ai vostri: ' + j.nome : j.esito === 'nuovo' ? 'Segnato. Non lo aggiungo ai piatti perché non vi è piaciuto' : 'Segnato: ' + j.nome);
+      vai('home');
+    } catch (e) { S.lavoro = false; disegna(); toast(messaggioErrore(e)); }
+  },
   togliNota() { S.note = ''; S.tempoMax = null; caricaProposte(false); },
   cambiaContorno() {
     const lista = S.contorni.filter(c => c !== S.sel.contorno);
@@ -599,6 +654,11 @@ const AZ = {
   }
 };
 
+document.addEventListener('input', e => {
+  if (e.target.id !== 'regNome' || !S.reg) return;
+  S.reg.nome = e.target.value;
+  const box = document.getElementById('regSugg'); if (box) box.innerHTML = suggHtml(e.target.value);
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-az]');
   if (!el) return;
