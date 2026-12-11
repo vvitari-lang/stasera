@@ -81,7 +81,7 @@ const API = 'https://script.google.com/macros/s/AKfycbwzp2MZghnrm462dpB2rlKi6FYM
 // ==============================================================================
 
 // Versione della pagina: va cambiata a ogni aggiornamento, così gli iPhone si aggiornano da soli
-const VERSIONE = '2026-12-07c';
+const VERSIONE = '2026-12-11a';
 
 const ICONE = {
   matita: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
@@ -119,14 +119,14 @@ const S = {
   proposte: [], idea: null, statoProposte: 'vuoto', statoIdea: 'vuoto', errore: '',
   contorni: [], note: '', sel: null, passo: 0, voto: null, motivi: [], avanzi: null,
   foglio: null, fotoAlimenti: [], noteChips: [], lavoro: false, timer: null, tempoMax: null, prossimi: [],
-  piatti: mem.get('piatti', []), reg: null
+  piatti: mem.get('piatti', []), reg: null, mancanti: []
 };
 const salvato = mem.get('stasera', null);
 if (salvato && salvato.data === oggi()) {
   S.proposte = salvato.proposte || []; S.idea = salvato.idea || null; S.contorni = salvato.contorni || [];
-  S.prossimi = salvato.prossimi || []; S.note = salvato.note || ''; S.tempoMax = salvato.tempoMax || null; S.statoProposte = S.proposte.length ? 'ok' : 'vuoto'; S.statoIdea = S.idea ? 'ok' : 'vuoto';
+  S.prossimi = salvato.prossimi || []; S.mancanti = salvato.mancanti || []; S.note = salvato.note || ''; S.tempoMax = salvato.tempoMax || null; S.statoProposte = S.proposte.length ? 'ok' : 'vuoto'; S.statoIdea = S.idea ? 'ok' : 'vuoto';
 }
-function salvaStasera() { mem.set('stasera', { data: oggi(), proposte: S.proposte, idea: S.idea, contorni: S.contorni, note: S.note, tempoMax: S.tempoMax, presenti: S.presenti, prossimi: S.prossimi }); }
+function salvaStasera() { mem.set('stasera', { data: oggi(), proposte: S.proposte, idea: S.idea, contorni: S.contorni, note: S.note, tempoMax: S.tempoMax, presenti: S.presenti, prossimi: S.prossimi, mancanti: S.mancanti }); }
 
 // ---------- rete
 async function api(action, dati) {
@@ -160,6 +160,16 @@ function nomeGiorno(iso) {
   if (iso === isoLocale(traGiorni(1))) return 'Domani';
   const s = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1);
 }
+function nomeSera(iso) {
+  if (iso === isoLocale(traGiorni(-1))) return 'ieri sera';
+  const [y, m, g] = iso.split('-').map(Number);
+  return new Date(y, m - 1, g).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) + ' sera';
+}
+// sere senza cena registrata, tolta quella di un piatto ancora "in corso" (ha già il suo promemoria)
+function mancantiVisibili() {
+  const pend = mem.get('inCorso', null);
+  return S.mancanti.filter(d => !pend || pend.data !== d);
+}
 function dataLunga() { const s = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); }
 
 // ---------- caricamento proposte
@@ -174,6 +184,7 @@ async function caricaProposte(nuove) {
     if (!S.presenti) S.presenti = j.presenti;
     S.proposte = j.proposte; S.contorni = j.contorni; S.prossimi = j.prossimi || []; S.statoProposte = 'ok';
     if (j.piatti) { S.piatti = j.piatti; mem.set('piatti', j.piatti); }
+    if (j.ceneMancanti) S.mancanti = j.ceneMancanti;
   } catch (e) { S.statoProposte = 'errore'; S.errore = messaggioErrore(e); }
   salvaStasera(); disegna();
   caricaIdea(nuove, escludi);
@@ -194,6 +205,14 @@ function vistaHome() {
   const mostraBanner = !!pend;
   let h = '';
   if (mostraBanner) h += `<button class="banner" data-az="vaiFatto"><span>${pend.data === oggi() && ora < 20 ? 'Stasera: ' + esc(pend.piatto.nome) + ' — tocca qui dopo cena per dire com\'è andata' : 'Com\'è andata: ' + esc(pend.piatto.nome) + '?'}</span>${ICONE.avanti}</button>`;
+  const manc = mancantiVisibili();
+  if (manc.length) {
+    const d = manc[0];
+    h += `<section class="box" style="border:2px solid var(--nuovo-bordo);gap:12px"><p style="font-size:17px;font-weight:800;line-height:1.3">Cosa avete mangiato ${esc(nomeSera(d))}?</p>` +
+      (manc.length > 1 ? `<p class="visto">${manc.length === 2 ? 'C\'è anche un\'altra sera da segnare' : 'Ci sono altre ' + (manc.length - 1) + ' sere da segnare'}: le vedi una alla volta.</p>` : '') +
+      `<button class="btn" style="height:50px;font-size:17px" data-az="regMancante" data-v="${d}">${ICONE.matita}Segna la cena</button>` +
+      `<div class="riga" style="gap:10px"><button class="btn2" style="height:44px;font-size:15px" data-az="saltaCena" data-v="fuori">Cenato fuori</button><button class="btn2" style="height:44px;font-size:15px;color:var(--muted)" data-az="saltaCena" data-v="ignora">Ignora</button></div></section>`;
+  }
   h += `<header style="display:flex;flex-direction:column;gap:4px"><p class="sotto">${esc(dataLunga())}</p><h1>Cosa mangiamo stasera?</h1></header>`;
   if (S.persone.length) {
     h += `<div style="display:flex;flex-direction:column;gap:8px"><p class="etichetta">A cena ci sono</p><div class="riga">` +
@@ -327,7 +346,8 @@ function vistaRegistra() {
   h += `<div style="display:flex;flex-direction:column;gap:8px"><label for="regNome" class="etichetta" style="font-size:14px">Scrivi o detta il nome del piatto</label>` +
     `<input id="regNome" type="text" autocomplete="off" placeholder="Es. pasta e fagioli" value="${esc(r.nome || '')}" style="height:56px;border-radius:16px;border:2px solid var(--pri);background:#fff;padding:0 16px;font-size:18px">` +
     `<div class="chips" id="regSugg">${suggHtml(r.nome || '')}</div></div>`;
-  h += `<section class="box" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700">Quando?</span><div class="riga" style="gap:6px">${btnSiNo('regQuando', 'Stasera', r.quando)}${btnSiNo('regQuando', 'Ieri', r.quando)}</div></section>`;
+  if (r.dataFissa) h += `<section class="box" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700">Quando?</span><span style="font-size:16px;font-weight:700;color:var(--pri)">${esc(nomeSera(r.dataFissa).replace(/^./, c => c.toUpperCase()))}</span></section>`;
+  else h += `<section class="box" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-size:16px;font-weight:700">Quando?</span><div class="riga" style="gap:6px">${btnSiNo('regQuando', 'Stasera', r.quando)}${btnSiNo('regQuando', 'Ieri', r.quando)}</div></section>`;
   h += `<div class="riga" style="gap:12px"><button class="voto ${r.voto === 'Buona' ? 'on' : ''}" style="height:96px" aria-pressed="${r.voto === 'Buona'}" data-az="regVoto" data-v="Buona">${ICONE.su}Buona</button>` +
     `<button class="voto ${r.voto === 'Non piaciuta' ? 'on' : ''}" style="height:96px" aria-pressed="${r.voto === 'Non piaciuta'}" data-az="regVoto" data-v="Non piaciuta">${ICONE.giu}Non ci è piaciuta</button></div>`;
   if (S.contorni.length) h += `<div style="display:flex;flex-direction:column;gap:10px"><p style="font-size:15px;font-weight:700">Contorno <span style="font-weight:500;color:var(--muted)">(facoltativo)</span></p><div class="chips">` +
@@ -507,6 +527,14 @@ const AZ = {
   sceltaTempo(v) { S.bozzaNota = document.getElementById('nota').value; S.bozzaTempo = Number(v) || null; disegna(); },
   vaiFatto() { S.voto = null; S.motivi = []; S.avanzi = null; vai('fatto'); },
   vaiRegistra() { S.reg = { nome: '', quando: new Date().getHours() < 14 ? 'Ieri' : 'Stasera', voto: null, contorno: '', avanzi: null }; vai('registra'); },
+  regMancante(d) { AZ.vaiRegistra(); S.reg.dataFissa = d; disegna(); },
+  async saltaCena(motivo) {
+    const d = mancantiVisibili()[0]; if (!d || S.lavoro) return;
+    S.lavoro = true; S.mancanti = S.mancanti.filter(x => x !== d); salvaStasera(); disegna();
+    try { const j = await api('saltaCena', { data: d, motivo, presenti: presenti() }); if (j.ceneMancanti) { S.mancanti = j.ceneMancanti; salvaStasera(); } }
+    catch (e) { S.mancanti = [d].concat(S.mancanti); toast(messaggioErrore(e)); }
+    S.lavoro = false; disegna();
+  },
   regScegli(v) { const rn = document.getElementById('regNome'); if (rn) { rn.value = v; rn.blur(); } S.reg.nome = v; disegna(); },
   regQuando(v) { S.reg.quando = v; disegna(); },
   regVoto(v) { S.reg.voto = v; disegna(); },
@@ -517,11 +545,12 @@ const AZ = {
     if (!r.nome) return toast('Scrivi il nome del piatto');
     if (!r.voto) return toast('Dimmi se è piaciuto');
     S.lavoro = true; disegna();
-    const data = r.quando === 'Ieri' ? isoLocale(traGiorni(-1)) : oggi();
+    const data = r.dataFissa || (r.quando === 'Ieri' ? isoLocale(traGiorni(-1)) : oggi());
     try {
       const j = await api('registra', { nome: r.nome, data, voto: r.voto, contorno: r.contorno, avanzi: r.avanzi === 'Sì', presenti: presenti() });
       const pend = mem.get('inCorso', null); if (pend && pend.data === data) mem.del('inCorso');
       if (j.piatti) { S.piatti = j.piatti; mem.set('piatti', j.piatti); }
+      S.mancanti = S.mancanti.filter(d => d !== data); salvaStasera();
       S.lavoro = false; S.reg = null;
       toast(j.esito === 'aggiunto' ? 'Nuovo piatto aggiunto ai vostri: ' + j.nome : j.esito === 'nuovo' ? 'Segnato. Non lo aggiungo ai piatti perché non vi è piaciuto' : 'Segnato: ' + j.nome);
       vai('home');
@@ -557,7 +586,8 @@ const AZ = {
     S.lavoro = true; disegna();
     try {
       const p = Object.assign({}, pend.piatto); if (p.tipo !== 'ai') delete p.ricetta;
-      await api('fatto', { piatto: p, voto: S.voto, motivi: S.motivi, avanzi: S.avanzi === 'Sì', presenti: pend.presenti });
+      await api('fatto', { piatto: p, voto: S.voto, motivi: S.motivi, avanzi: S.avanzi === 'Sì', presenti: pend.presenti, data: pend.data });
+      S.mancanti = S.mancanti.filter(d => d !== pend.data); salvaStasera();
       mem.del('inCorso'); S.lavoro = false; toast('Grazie! Ne terrò conto'); vai('home');
     } catch (e) { S.lavoro = false; disegna(); toast(messaggioErrore(e)); }
   },
